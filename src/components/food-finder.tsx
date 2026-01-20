@@ -72,10 +72,7 @@ export function FoodFinder() {
                     type="text"
                     placeholder="e.g., Spaghetti Carbonara"
                     value={dishName}
-                    onChange={(e) => {
-                        setDishName(e.target.value);
-                        if(recipeOutput) setRecipeOutput(null);
-                    }}
+                    onChange={(e) => setDishName(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleFindRecipe()}
                 />
             </div>
@@ -89,7 +86,7 @@ export function FoodFinder() {
                 )}
                 {isLoading ? 'Generating...' : 'Find Recipe'}
                 </Button>
-                {dishName && (
+                {(dishName || recipeOutput) && (
                     <Button variant="ghost" onClick={reset} className="w-full sm:w-auto">
                         Reset
                     </Button>
