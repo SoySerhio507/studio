@@ -93,17 +93,28 @@ const identifyFoodAndGenerateRecipeFlow = ai.defineFlow(
       throw new Error('Failed to generate recipe.');
     }
 
-    const imageOutput = await ai.generate({
-      model: 'googleai/imagen-4.0-fast-generate-001',
-      prompt: `Generate a visually appealing image of the following recipe. The image should be photorealistic and appetizing.
+    const imageGenerationResult = await ai.generate({
+      model: 'googleai/gemini-2.5-flash-image-preview',
+      prompt: [
+        {
+          text: `Generate a visually appealing image of the following recipe. The image should be photorealistic and appetizing.
 
 Recipe: ${recipeOutput.recipe}`,
+        },
+      ],
+      config: {
+        responseModalities: ['IMAGE', 'TEXT'],
+      },
     });
+
+    if (!imageGenerationResult.media || !imageGenerationResult.media.url) {
+      throw new Error('Failed to generate image.');
+    }
 
     return {
       foodIdentification: foodOutput?.foodIdentification || 'No food identified.',
       recipe: recipeOutput.recipe,
-      recipeImage: imageOutput.media!.url,
+      recipeImage: imageGenerationResult.media.url,
     };
   }
 );

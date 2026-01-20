@@ -40,8 +40,11 @@ const generateRecipeImageFlow = ai.defineFlow(
   },
   async input => {
     const {media} = await ai.generate({
-      model: 'googleai/imagen-4.0-fast-generate-001',
-      prompt: `Generate an image of a dish called "${input.recipeName}".`,
+      model: 'googleai/gemini-2.5-flash-image-preview',
+      prompt: [{text: `Generate an image of a dish called "${input.recipeName}".`}],
+      config: {
+        responseModalities: ['IMAGE', 'TEXT'],
+      },
     });
 
     if (!media || !media.url) {
