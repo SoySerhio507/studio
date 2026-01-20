@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /recipes/{recipeId} {
+      // Public recipes are readable by anyone.
+      // Private recipes are only readable by their owner.
+      allow get: if resource.data.isPublic == true || (request.auth != null && resource.data.userId == request.auth.uid);
+      
+      // Logged-in users can list public recipes (for a future search/browse feature)
+      allow list: if request.auth != null;
+
+      // Users can create recipes for themselves
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      
+      // Users can only update or delete their own recipes.
+      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
+  }
+}

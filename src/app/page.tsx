@@ -1,5 +1,6 @@
 import { FoodFinder } from "@/components/food-finder";
 import { Camera, UtensilsCrossed } from "lucide-react";
+import { UserNav } from "@/components/auth/user-nav";
 
 export default function Home() {
   return (
@@ -15,6 +16,7 @@ export default function Home() {
               Foodie FotoFind
             </h1>
           </div>
+          <UserNav />
         </div>
       </header>
 

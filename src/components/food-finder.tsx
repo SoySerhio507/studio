@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, Sparkles, ChefHat } from 'lucide-react';
+import { Loader2, Sparkles, ChefHat, Save, Printer, Eye, EyeOff } from 'lucide-react';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,12 +12,19 @@ import { generateItalianRecipe, type GenerateItalianRecipeOutput } from '@/ai/fl
 import { RecipeDisplay } from '@/components/recipe-display';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { useUser, useFirestore } from '@/firebase';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
 
 export function FoodFinder() {
   const [dishName, setDishName] = useState('');
   const [recipeOutput, setRecipeOutput] = useState<GenerateItalianRecipeOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isPublic, setIsPublic] = useState(true);
   const { toast } = useToast();
+  const { user } = useUser();
+  const firestore = useFirestore();
 
   const handleFindRecipe = async () => {
     if (!dishName) {
@@ -53,10 +61,47 @@ export function FoodFinder() {
     }
   };
 
+  const handleSaveRecipe = async () => {
+    if (!user || !recipeOutput || !recipeOutput.recipe || !firestore) {
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const recipesCollection = collection(firestore, 'recipes');
+      await addDoc(recipesCollection, {
+        userId: user.uid,
+        title: recipeOutput.recipe.title,
+        ingredients: recipeOutput.recipe.ingredients,
+        instructions: recipeOutput.recipe.instructions,
+        isPublic,
+        createdAt: serverTimestamp(),
+      });
+      toast({
+        title: 'Recipe Saved!',
+        description: 'Your recipe has been saved to your collection.',
+      });
+    } catch (error) {
+      console.error('Error saving recipe:', error);
+      toast({
+        title: 'Save Failed',
+        description: 'Could not save the recipe. Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
   const reset = () => {
     setDishName('');
     setRecipeOutput(null);
   }
+
+  const canSaveOrPrint = user && recipeOutput && recipeOutput.isItalian && recipeOutput.recipe;
 
   return (
     <div className="container mx-auto p-4 md:p-6 lg:p-8">
@@ -98,14 +143,28 @@ export function FoodFinder() {
         <div className="lg:sticky lg:top-24">
           <Card className="shadow-lg min-h-[300px]">
             <CardHeader>
-              <CardTitle className="font-headline text-2xl">Your Generated Recipe</CardTitle>
-              <CardDescription>Buon appetito! Here's a recipe just for you.</CardDescription>
+              <div className="flex justify-between items-start">
+                <div>
+                  <CardTitle className="font-headline text-2xl">Your Generated Recipe</CardTitle>
+                  <CardDescription>Buon appetito! Here's a recipe just for you.</CardDescription>
+                </div>
+                {canSaveOrPrint && (
+                   <div className="flex items-center gap-2 no-print">
+                     <Button variant="outline" size="icon" onClick={handlePrint} disabled={isSaving}>
+                       <Printer className="h-4 w-4" />
+                       <span className="sr-only">Print</span>
+                     </Button>
+                   </div>
+                )}
+              </div>
             </CardHeader>
             <CardContent>
               {isLoading ? (
                 <RecipeSkeleton />
               ) : recipeOutput && recipeOutput.isItalian && recipeOutput.recipe ? (
-                <RecipeDisplay recipe={recipeOutput.recipe} />
+                <div id="print-area">
+                    <RecipeDisplay recipe={recipeOutput.recipe} />
+                </div>
               ) : (
                 <div className="flex flex-col items-center justify-center text-center text-muted-foreground py-12">
                   <ChefHat className="h-16 w-16 mb-4 text-primary" />
@@ -122,6 +181,26 @@ export function FoodFinder() {
                 </div>
               )}
             </CardContent>
+            {canSaveOrPrint && (
+              <CardFooter className="flex-col items-start gap-4 pt-4 border-t no-print" data-noprint>
+                <div className="flex items-center space-x-2">
+                  <Switch id="is-public" checked={isPublic} onCheckedChange={setIsPublic} />
+                  <Label htmlFor="is-public" className="flex items-center gap-2 text-sm text-muted-foreground">
+                    {isPublic ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                    {isPublic ? 'Public' : 'Private'}
+                  </Label>
+                  <span className="text-xs text-muted-foreground">(Public recipes may appear in search)</span>
+                </div>
+                <Button onClick={handleSaveRecipe} disabled={isSaving} className="w-full">
+                  {isSaving ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="mr-2 h-4 w-4" />
+                  )}
+                  {isSaving ? 'Saving...' : 'Save Recipe'}
+                </Button>
+              </CardFooter>
+            )}
           </Card>
         </div>
       </div>
