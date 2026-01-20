@@ -1,120 +1,60 @@
 'use server';
 /**
- * @fileOverview Identifies food in an image and generates a recipe and accompanying image.
+ * @fileOverview Generates a recipe for a given Italian dish.
  *
- * - identifyFoodAndGenerateRecipe - A function that handles the food identification and recipe generation process.
- * - IdentifyFoodAndGenerateRecipeInput - The input type for the identifyFoodAndGenerateRecipe function.
- * - IdentifyFoodAndGenerateRecipeOutput - The return type for the identifyFoodAndGenerateRecipe function.
+ * - generateItalianRecipe - A function that generates a recipe if the provided dish is Italian.
+ * - GenerateItalianRecipeInput - The input type for the generateItalianRecipe function.
+ * - GenerateItalianRecipeOutput - The return type for the generateItalianRecipe function.
  */
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import { googleAI } from '@genkit-ai/google-genai';
-import wav from 'wav';
 
-const IdentifyFoodAndGenerateRecipeInputSchema = z.object({
-  photoDataUri: z
-    .string()
-    .describe(
-      "A photo of food, as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
-    ),
+const GenerateItalianRecipeInputSchema = z.object({
+  dishName: z.string().describe('The name of a potential Italian dish.'),
 });
-export type IdentifyFoodAndGenerateRecipeInput = z.infer<typeof IdentifyFoodAndGenerateRecipeInputSchema>;
+export type GenerateItalianRecipeInput = z.infer<typeof GenerateItalianRecipeInputSchema>;
 
-const IdentifyFoodAndGenerateRecipeOutputSchema = z.object({
-  foodIdentification: z.string().describe('The identified food items in the image.'),
-  recipe: z.string().describe('A recipe based on the identified food items.'),
-  recipeImage: z.string().describe('A data URI containing the generated image for the recipe.'),
+const GenerateItalianRecipeOutputSchema = z.object({
+  isItalian: z.boolean().describe('Whether or not the dish is Italian.'),
+  recipe: z.string().describe('The recipe for the dish. Empty if not Italian.'),
 });
-export type IdentifyFoodAndGenerateRecipeOutput = z.infer<typeof IdentifyFoodAndGenerateRecipeOutputSchema>;
+export type GenerateItalianRecipeOutput = z.infer<typeof GenerateItalianRecipeOutputSchema>;
 
-const generateDessertRecipe = ai.defineTool({
-  name: 'generateDessertRecipe',
-  description: 'Generates a random dessert recipe.',
-  inputSchema: z.object({}),
-  outputSchema: z.string(),
-}, async () => {
-  const { text } = await ai.generate({
-    prompt: 'Generate a random dessert recipe, include ingredients and instructions.'
-  });
-  return text!;
-});
-
-export async function identifyFoodAndGenerateRecipe(input: IdentifyFoodAndGenerateRecipeInput): Promise<IdentifyFoodAndGenerateRecipeOutput> {
-  return identifyFoodAndGenerateRecipeFlow(input);
+export async function generateItalianRecipe(input: GenerateItalianRecipeInput): Promise<GenerateItalianRecipeOutput> {
+  return generateItalianRecipeFlow(input);
 }
 
-const identifyFoodPrompt = ai.definePrompt({
-  name: 'identifyFoodPrompt',
-  input: {schema: IdentifyFoodAndGenerateRecipeInputSchema},
-  output: {schema: z.object({foodIdentification: z.string()})},
-  prompt: `You are an expert food identifier. Analyze the image and identify the food items present in it. Provide a comma-separated list of the identified food items.
+const italianRecipePrompt = ai.definePrompt({
+  name: 'italianRecipePrompt',
+  input: {schema: GenerateItalianRecipeInputSchema},
+  output: {schema: GenerateItalianRecipeOutputSchema},
+  prompt: `You are an expert Italian chef. The user will provide a dish name.
+Determine if the dish "{{{dishName}}}" is an authentic Italian dish.
 
-   Image: {{media url=photoDataUri}}`,
+If it is an Italian dish, provide a recipe for it including ingredients and instructions.
+If it is not an Italian dish, the recipe field should be an empty string.
+
+Respond with JSON.`,
 });
 
-const generateRecipePrompt = ai.definePrompt({
-  name: 'generateRecipePrompt',
-  input: {schema: z.object({foodIdentification: z.string()})},
-  output: {schema: z.object({recipe: z.string()})},
-  prompt: `You are a world-class chef. Given the following food items, generate a delicious and easy-to-follow recipe. The recipe should include a list of ingredients and step-by-step instructions.
-
-Identified Food Items: {{{foodIdentification}}}`, 
-});
-
-const generateRecipeImagePrompt = ai.definePrompt({
-  name: 'generateRecipeImagePrompt',
-  input: {schema: z.object({recipe: z.string()})},
-  output: {schema: z.object({recipeImage: z.string()})},
-  prompt: `Generate a visually appealing image of the following recipe. The image should be photorealistic and appetizing.
-
-Recipe: {{{recipe}}}`,
-});
-
-const identifyFoodAndGenerateRecipeFlow = ai.defineFlow(
+const generateItalianRecipeFlow = ai.defineFlow(
   {
-    name: 'identifyFoodAndGenerateRecipeFlow',
-    inputSchema: IdentifyFoodAndGenerateRecipeInputSchema,
-    outputSchema: IdentifyFoodAndGenerateRecipeOutputSchema,
+    name: 'generateItalianRecipeFlow',
+    inputSchema: GenerateItalianRecipeInputSchema,
+    outputSchema: GenerateItalianRecipeOutputSchema,
   },
   async input => {
-    const {output: foodOutput} = await identifyFoodPrompt(input);
+    if (!input.dishName || input.dishName.trim() === '') {
+        return { isItalian: false, recipe: "" };
+    }
+    
+    const {output} = await italianRecipePrompt(input);
 
-    let recipeOutput;
-    if (foodOutput && foodOutput.foodIdentification) {
-      const { output } = await generateRecipePrompt(foodOutput);
-      recipeOutput = output;
-    } else {
-      const dessertRecipe = await generateDessertRecipe({});
-      recipeOutput = {recipe: dessertRecipe};
+    if (!output) {
+        throw new Error('Failed to get a response from the AI model.');
     }
 
-    if (!recipeOutput?.recipe) {
-      throw new Error('Failed to generate recipe.');
-    }
-
-    const imageGenerationResult = await ai.generate({
-      model: 'googleai/gemini-2.5-flash-image-preview',
-      prompt: [
-        {
-          text: `Generate a visually appealing image of the following recipe. The image should be photorealistic and appetizing.
-
-Recipe: ${recipeOutput.recipe}`,
-        },
-      ],
-      config: {
-        responseModalities: ['IMAGE', 'TEXT'],
-      },
-    });
-
-    if (!imageGenerationResult.media || !imageGenerationResult.media.url) {
-      throw new Error('Failed to generate image.');
-    }
-
-    return {
-      foodIdentification: foodOutput?.foodIdentification || 'No food identified.',
-      recipe: recipeOutput.recipe,
-      recipeImage: imageGenerationResult.media.url,
-    };
+    return output;
   }
 );

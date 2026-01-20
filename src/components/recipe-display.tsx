@@ -1,64 +1,71 @@
-import Image from 'next/image';
-import type { IdentifyFoodAndGenerateRecipeOutput } from '@/ai/flows/identify-food-and-generate-recipe';
+import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
+
+interface RecipeDisplayProps {
+  recipe: string;
+}
 
 function parseRecipe(recipeText: string) {
   const headers = ["Ingredients:", "Instructions:", "Directions:"];
-  let sections: { [key: string]: string } = {};
+  let sections: { [key: string]: string[] } = {};
   let currentHeader = "title";
-  sections[currentHeader] = "";
+  sections[currentHeader] = [];
 
-  const lines = recipeText.split('\n');
+  const lines = recipeText.split('\n').filter(line => line.trim() !== '');
+
+  let recipeTitle = lines.length > 0 && !headers.some(h => lines[0].trim().toLowerCase().startsWith(h.toLowerCase())) ? lines.shift() : "Generated Recipe";
   
+  if(recipeTitle && recipeTitle.startsWith('"') && recipeTitle.endsWith('"')) {
+    recipeTitle = recipeTitle.slice(1, -1);
+  }
+
+
   for (const line of lines) {
     const foundHeader = headers.find(h => line.trim().toLowerCase().startsWith(h.toLowerCase()));
     if (foundHeader) {
       currentHeader = foundHeader.replace(":", "").toLowerCase();
-      sections[currentHeader] = line.substring(foundHeader.length).trim() + '\n';
-    } else if (sections[currentHeader] !== undefined) {
-      sections[currentHeader] += line + '\n';
+      if (!sections[currentHeader]) {
+        sections[currentHeader] = [];
+      }
+      const restOfLine = line.substring(foundHeader.length).trim();
+      if(restOfLine) sections[currentHeader].push(restOfLine);
+    } else if (sections[currentHeader]) {
+      sections[currentHeader].push(line);
     } else {
-       sections[currentHeader] = line + '\n';
+      if(!sections.instructions) sections.instructions = [];
+      sections.instructions.push(line);
     }
   }
 
-  const ingredients = sections.ingredients || "";
-  const instructions = sections.instructions || sections.directions || "";
-  const title = sections.title || "";
+  const ingredients = sections.ingredients || [];
+  let instructions = sections.instructions || sections.directions || [];
   
-  const otherText = Object.keys(sections)
-    .filter(key => !["ingredients", "instructions", "directions", "title"].includes(key))
-    .map(key => sections[key])
-    .join('\n');
-    
-  let mainContent = instructions || otherText.trim() || title.trim();
-
-  // If we still don't have instructions, fallback to the original text minus ingredients
-  if (!mainContent && recipeText.toLowerCase().includes("ingredients:")) {
-     mainContent = recipeText.substring(recipeText.toLowerCase().indexOf("instructions:")).trim()
-  } else if (!mainContent) {
-     mainContent = recipeText;
+  // Clean up instructions if they are empty
+  if (instructions.length === 1 && instructions[0].trim() === '') {
+    instructions = [];
   }
-  
+
   return {
-    ingredients: ingredients.split('\n').filter(line => line.trim() !== '' && line.trim() !== "Ingredients:"),
-    instructions: mainContent.split('\n').filter(line => line.trim() !== '' && line.trim() !== "Instructions:" && line.trim() !== "Directions:"),
+    title: recipeTitle,
+    ingredients,
+    instructions,
   };
 }
 
 
-export function RecipeDisplay({ foodIdentification, recipe, recipeImage }: IdentifyFoodAndGenerateRecipeOutput) {
-  const { ingredients, instructions } = parseRecipe(recipe);
+export function RecipeDisplay({ recipe }: RecipeDisplayProps) {
+  const { title, ingredients, instructions } = parseRecipe(recipe);
+
+  if (ingredients.length === 0 && instructions.length === 0) {
+      return (
+        <div className="text-center text-muted-foreground py-12">
+            <p>Could not generate a valid recipe for this dish. Please try another.</p>
+        </div>
+      )
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="relative w-full overflow-hidden rounded-lg shadow-md aspect-video">
-        <Image src={recipeImage} alt="Generated recipe image" fill style={{objectFit: 'cover'}} sizes="(max-width: 768px) 100vw, 50vw" />
-      </div>
-
-      <div className="space-y-4">
-        <h3 className="font-headline text-xl font-bold">Identified Food</h3>
-        <p className="text-muted-foreground">{foodIdentification}</p>
-      </div>
+      <h2 className="font-headline text-2xl font-bold">{title}</h2>
       
       {ingredients.length > 0 && (
         <div className="space-y-2">
@@ -75,8 +82,7 @@ export function RecipeDisplay({ foodIdentification, recipe, recipeImage }: Ident
             <div className="space-y-2 text-muted-foreground prose prose-sm max-w-none">
               {instructions.map((step, index) => {
                 const cleanStep = step.replace(/^\d+\.\s*/, '').trim();
-                // Check if the line is likely a sub-heading
-                if (cleanStep.length < 50 && !cleanStep.endsWith('.') && cleanStep.length > 0) {
+                if (cleanStep.length < 50 && !cleanStep.endsWith('.') && cleanStep.length > 0 && !cleanStep.includes(':')) {
                     return <p key={index} className="font-bold text-foreground/80 mt-4">{cleanStep}</p>
                 }
                 return <p key={index}>{cleanStep}</p>

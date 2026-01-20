@@ -1,41 +1,28 @@
 'use client';
 
-import { useState, useRef } from 'react';
-import Image from 'next/image';
-import { Loader2, Salad, Sparkles, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { Loader2, Sparkles, ChefHat } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { identifyFoodAndGenerateRecipe, type IdentifyFoodAndGenerateRecipeOutput } from '@/ai/flows/identify-food-and-generate-recipe';
-import { CameraCapture } from '@/components/camera-capture';
+import { generateItalianRecipe, type GenerateItalianRecipeOutput } from '@/ai/flows/identify-food-and-generate-recipe';
 import { RecipeDisplay } from '@/components/recipe-display';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 
 export function FoodFinder() {
-  const [image, setImage] = useState<string | null>(null);
-  const [recipeOutput, setRecipeOutput] = useState<IdentifyFoodAndGenerateRecipeOutput | null>(null);
+  const [dishName, setDishName] = useState('');
+  const [recipeOutput, setRecipeOutput] = useState<GenerateItalianRecipeOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImage(reader.result as string);
-        setRecipeOutput(null);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
   const handleFindRecipe = async () => {
-    if (!image) {
+    if (!dishName) {
       toast({
-        title: 'No Image Selected',
-        description: 'Please upload or take a picture first.',
+        title: 'No Dish Name',
+        description: 'Please enter an Italian dish name first.',
         variant: 'destructive',
       });
       return;
@@ -45,8 +32,15 @@ export function FoodFinder() {
     setRecipeOutput(null);
 
     try {
-      const result = await identifyFoodAndGenerateRecipe({ photoDataUri: image });
+      const result = await generateItalianRecipe({ dishName });
       setRecipeOutput(result);
+      if (result && !result.isItalian) {
+        toast({
+            title: 'Not an Italian Dish',
+            description: `"${dishName}" doesn't seem to be an Italian dish. Please try another one.`,
+            variant: 'destructive',
+        });
+      }
     } catch (error) {
       console.error('Error generating recipe:', error);
       toast({
@@ -58,18 +52,10 @@ export function FoodFinder() {
       setIsLoading(false);
     }
   };
-  
-  const handleImageFromCamera = (imageDataUri: string) => {
-    setImage(imageDataUri);
-    setRecipeOutput(null);
-  }
 
   const reset = () => {
-    setImage(null);
+    setDishName('');
     setRecipeOutput(null);
-    if(fileInputRef.current) {
-        fileInputRef.current.value = "";
-    }
   }
 
   return (
@@ -77,40 +63,25 @@ export function FoodFinder() {
       <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-start">
         <Card className="shadow-lg">
           <CardHeader>
-            <CardTitle className="font-headline text-2xl">Upload Your Food Photo</CardTitle>
-            <CardDescription>Let's see what you've got cooking!</CardDescription>
+            <CardTitle className="font-headline text-2xl">Find an Italian Recipe</CardTitle>
+            <CardDescription>Enter the name of an Italian dish to get a recipe.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="w-full aspect-video rounded-lg border-2 border-dashed border-border flex items-center justify-center bg-card/50 overflow-hidden">
-              {image ? (
-                <div className="relative w-full h-full">
-                  <Image src={image} alt="Food preview" fill className="object-contain" />
-                </div>
-              ) : (
-                <div className="text-center text-muted-foreground p-4">
-                  <Salad className="mx-auto h-12 w-12 mb-2" />
-                  <p>Image preview will appear here</p>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
-                <Upload className="mr-2 h-4 w-4" />
-                Upload Photo
-              </Button>
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileChange}
-                accept="image/*"
-                className="hidden"
-              />
-              <CameraCapture onCapture={handleImageFromCamera} />
+            <div className="space-y-2">
+                <Input
+                    type="text"
+                    placeholder="e.g., Spaghetti Carbonara"
+                    value={dishName}
+                    onChange={(e) => {
+                        setDishName(e.target.value);
+                        if(recipeOutput) setRecipeOutput(null);
+                    }}
+                    onKeyDown={(e) => e.key === 'Enter' && handleFindRecipe()}
+                />
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4">
-                <Button onClick={handleFindRecipe} disabled={isLoading || !image} className="w-full bg-accent hover:bg-accent/90 text-accent-foreground">
+                <Button onClick={handleFindRecipe} disabled={isLoading || !dishName} className="w-full bg-accent hover:bg-accent/90 text-accent-foreground">
                 {isLoading ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : (
@@ -118,7 +89,7 @@ export function FoodFinder() {
                 )}
                 {isLoading ? 'Generating...' : 'Find Recipe'}
                 </Button>
-                {image && (
+                {dishName && (
                     <Button variant="ghost" onClick={reset} className="w-full sm:w-auto">
                         Reset
                     </Button>
@@ -131,18 +102,26 @@ export function FoodFinder() {
           <Card className="shadow-lg min-h-[300px]">
             <CardHeader>
               <CardTitle className="font-headline text-2xl">Your Generated Recipe</CardTitle>
-              <CardDescription>Bon appétit! Here's a recipe just for you.</CardDescription>
+              <CardDescription>Buon appetito! Here's a recipe just for you.</CardDescription>
             </CardHeader>
             <CardContent>
               {isLoading ? (
                 <RecipeSkeleton />
-              ) : recipeOutput ? (
-                <RecipeDisplay {...recipeOutput} />
+              ) : recipeOutput && recipeOutput.isItalian && recipeOutput.recipe ? (
+                <RecipeDisplay recipe={recipeOutput.recipe} />
               ) : (
                 <div className="flex flex-col items-center justify-center text-center text-muted-foreground py-12">
-                  <Sparkles className="h-16 w-16 mb-4 text-primary" />
+                  <ChefHat className="h-16 w-16 mb-4 text-primary" />
                   <p className="font-medium">Your recipe will appear here.</p>
-                  <p className="text-sm">Upload a photo to get started!</p>
+                  <p className="text-sm">Enter a dish name to get started!</p>
+                  {recipeOutput && !recipeOutput.isItalian && (
+                    <Alert variant="destructive" className="mt-4">
+                        <AlertTitle>Not an Italian Dish</AlertTitle>
+                        <AlertDescription>
+                            The dish you entered is not recognized as Italian. Please try another.
+                        </AlertDescription>
+                    </Alert>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -155,13 +134,13 @@ export function FoodFinder() {
 
 const RecipeSkeleton = () => (
     <div className="space-y-6">
-        <Skeleton className="w-full aspect-video rounded-lg" />
-        <div className="space-y-2">
+        <Skeleton className="h-8 w-1/2" />
+        <div className="space-y-2 pt-4">
             <Skeleton className="h-6 w-1/3" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-3/4" />
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2 pt-4">
             <Skeleton className="h-6 w-1/4" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-full" />
