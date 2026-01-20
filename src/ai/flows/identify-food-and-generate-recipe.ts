@@ -95,7 +95,9 @@ const identifyFoodAndGenerateRecipeFlow = ai.defineFlow(
 
     const imageOutput = await ai.generate({
       model: 'googleai/imagen-4.0-fast-generate-001',
-      prompt: generateRecipeImagePrompt.render({ recipe: recipeOutput.recipe }).prompt,
+      prompt: `Generate a visually appealing image of the following recipe. The image should be photorealistic and appetizing.
+
+Recipe: ${recipeOutput.recipe}`,
     });
 
     return {
