@@ -15,9 +15,15 @@ const GenerateItalianRecipeInputSchema = z.object({
 });
 export type GenerateItalianRecipeInput = z.infer<typeof GenerateItalianRecipeInputSchema>;
 
+const RecipeSchema = z.object({
+    title: z.string().describe("The title of the recipe."),
+    ingredients: z.array(z.string()).describe("A list of ingredients for the recipe."),
+    instructions: z.array(z.string()).describe("A list of step-by-step instructions for the recipe."),
+});
+
 const GenerateItalianRecipeOutputSchema = z.object({
   isItalian: z.boolean().describe('Whether or not the dish is Italian.'),
-  recipe: z.string().describe('The recipe for the dish. Empty if not Italian.'),
+  recipe: RecipeSchema.nullable().describe('The recipe for the dish. Null if not Italian.'),
 });
 export type GenerateItalianRecipeOutput = z.infer<typeof GenerateItalianRecipeOutputSchema>;
 
@@ -32,8 +38,8 @@ const italianRecipePrompt = ai.definePrompt({
   prompt: `You are an expert Italian chef. The user will provide a dish name.
 Determine if the dish "{{{dishName}}}" is an authentic Italian dish.
 
-If it is an Italian dish, provide a recipe for it including ingredients and instructions.
-If it is not an Italian dish, the recipe field should be an empty string.
+If it is an Italian dish, provide a recipe for it with a title, a list of ingredients, and a list of instructions.
+If it is not an Italian dish, the recipe field should be null.
 
 Respond with JSON.`,
 });
@@ -46,7 +52,7 @@ const generateItalianRecipeFlow = ai.defineFlow(
   },
   async input => {
     if (!input.dishName || input.dishName.trim() === '') {
-        return { isItalian: false, recipe: "" };
+        return { isItalian: false, recipe: null };
     }
     
     const {output} = await italianRecipePrompt(input);
