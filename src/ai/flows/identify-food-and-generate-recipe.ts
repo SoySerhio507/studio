@@ -82,20 +82,25 @@ const identifyFoodAndGenerateRecipeFlow = ai.defineFlow(
 
     let recipeOutput;
     if (foodOutput && foodOutput.foodIdentification) {
-      recipeOutput = await generateRecipePrompt(foodOutput);
+      const { output } = await generateRecipePrompt(foodOutput);
+      recipeOutput = output;
     } else {
       const dessertRecipe = await generateDessertRecipe({});
       recipeOutput = {recipe: dessertRecipe};
     }
 
+    if (!recipeOutput?.recipe) {
+      throw new Error('Failed to generate recipe.');
+    }
+
     const imageOutput = await ai.generate({
       model: 'googleai/imagen-4.0-fast-generate-001',
-      prompt: generateRecipeImagePrompt.render(recipeOutput).prompt,
+      prompt: generateRecipeImagePrompt.render({ recipe: recipeOutput.recipe }).prompt,
     });
 
     return {
       foodIdentification: foodOutput?.foodIdentification || 'No food identified.',
-      recipe: recipeOutput!.recipe,
+      recipe: recipeOutput.recipe,
       recipeImage: imageOutput.media!.url,
     };
   }
